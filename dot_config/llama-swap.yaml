@@ -1,0 +1,367 @@
+macros:
+  HOME: /Users/sapphiccode
+  llama-native: ${HOME}/.cache/llama-v1.0.0/llama-server --port ${PORT} -ngl all -lv 4 --metrics --cache-ram 4096
+  llama-nocache: ${HOME}/.cache/llama-v1.0.0/llama-server --port ${PORT} -ngl all -lv 4 --metrics --cache-ram 512
+  llama-unsloth: ${HOME}/.cache/llama-b12827-mix-034de92/llama-server --port ${PORT} -ngl all -lv 4 --cache-ram 4096 --metrics
+  
+  qwen35-args: --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 --reasoning-preserve
+  gemma4-args: --temp 1.0 --top-p 0.95 --top-k 64
+  drummer-gemma4-args: --temp 0.9 --top-p 0.95 --top-k 64
+
+  kv-q8: -ctk q8_0 -ctv q8_0
+
+captureBuffer: 0
+healthCheckTimeout: 600 # allow ten minutes for model download
+
+store:
+  path: /Users/sapphiccode/.local/share/llama-swap.sqlite
+
+globalTTL: 3600
+
+models:
+  # qwens
+  qwen3.8-27b:
+    aliases:
+      - qwen3.8
+    capabilities: &image-text-to-text
+      in:
+        - text
+        - image
+      out:
+        - text
+      tools: true
+      context: 262144
+    filters:
+      setParamsByID: &reasoning-effort
+        "${MODEL_ID}": {}
+        "${MODEL_ID}:none":
+          chat_template_kwargs:
+            reasoning_effort: 0.0
+        "${MODEL_ID}:low":
+          chat_template_kwargs:
+            reasoning_effort: low
+        "${MODEL_ID}:medium":
+          chat_template_kwargs:
+            reasoning_effort: medium
+        "${MODEL_ID}:high":
+          chat_template_kwargs:
+            reasoning_effort: high
+        "${MODEL_ID}:xhigh":
+          chat_template_kwargs:
+            reasoning_effort: xhigh
+        "${MODEL_ID}:max":
+          chat_template_kwargs:
+            reasoning_effort: max
+    cmd: |
+      ${llama-native} ${qwen35-args} -np 1
+      --spec-type draft-mtp
+      -hf unsloth/Qwen3.8-27B-GGUF:Q4_K_XL
+
+  qwen3.8-27b-abliterated:
+    capabilities: *image-text-to-text
+    cmd: |
+      ${llama-native} ${qwen35-args} -np 1
+      --spec-type draft-mtp
+      -hf huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF:Q4_K_XL
+
+  qwen3.6-35b-a3b:
+    aliases:
+      - qwen3.6-35b-a3b-mtp
+      - qwen3.6
+    capabilities: *image-text-to-text
+    cmd: |
+      ${llama-native} ${qwen35-args} -np 2
+      --spec-type draft-mtp
+      -hf unsloth/Qwen3.6-35B-A3B-MTP-GGUF:Q4_K_XL
+
+  # ornith: qwen-derived coding / agentic models
+  ornith-1.0-35b:
+    aliases:
+      - ornith-1.0
+    unlisted: true
+    capabilities: *image-text-to-text
+    cmd: |
+      ${llama-native} ${qwen35-args} -np 2
+      -hf unsloth/Ornith-1.0-35B-GGUF:Q4_K_XL
+
+  ornith-1.5-35b-a3b:
+    aliases:
+      - ornith-1.5
+    capabilities: &text-to-text_262K
+      in: [text]
+      out: [text]
+      tools: true
+      context: 262144
+    cmd: |
+      ${llama-native} ${qwen35-args} -np 2
+      --spec-type draft-mtp
+      -hf ornith-ai/Ornith-1.5-35B-A3B-GGUF:Q4_K_M
+
+  # Inklings
+  thinkingmachines/Inkling-2-Mini:
+    aliases:
+      - inkling-2-mini
+    capabilities:
+      <<: *image-text-to-text
+      context: 262144
+    filters:
+      setParamsByID: *reasoning-effort
+    cmd: |
+      ${llama-unsloth} -np 1
+      --temp 1.0 --top-p 1.0 --top-k 0 --min-p 0.0 --ctx-size 262144
+      --spec-type none --spec-draft-n-max 3 --n-gpu-layers-draft 0
+      -hf unsloth/Inkling-2-Mini-GGUF:Q4_K_XL
+
+  # Xiaomi MiMo: Qwen-derived
+  XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B:
+    capabilities: *image-text-to-text
+    cmd: |
+      ${llama-native} --temp 0.6 --top-p 0.95 --top-k 20 -np 1
+      -hf bartowski/MiMo-V2.6-Distill-Qwen-9B-GGUF:Q4_K_M
+
+  # Tencent Hy-MT3: multilingual translation
+  small/tencent/Hy-MT3-1.8B:
+    description: Multilingual MT model, 102 languages, 64K context
+    capabilities:
+      in: [text]
+      out: [text]
+      context: 65536
+    cmd: |
+      ${llama-unsloth} --temp 0.7 --top-p 0.6 --top-k 20 --ctx-size 65536 -np 1
+      -hf unslothai/Hy-MT3-1.8B-GGUF:Q8_0
+
+  tencent/Hy-MT3-7B:
+    description: Multilingual MT model, 102 languages, 64K context
+    capabilities:
+      in: [text]
+      out: [text]
+      context: 65536
+    cmd: |
+      ${llama-unsloth} --temp 0.7 --top-p 0.6 --top-k 20 --ctx-size 65536 -np 1
+      -hf unslothai/Hy-MT3-7B-GGUF:Q8_0
+
+  # gemmas
+  gemma-4-31b:
+    aliases:
+      - gemma-4-31b-it
+    capabilities: *image-text-to-text
+    cmd: |
+      ${llama-native} ${gemma4-args} -np 1
+      -hf unsloth/gemma-4-31B-it-GGUF:Q4_K_XL
+
+  gemma-4-26b-a4b:
+    aliases:
+      - gemma-4
+      - gemma-4-26b-a4b-it
+    capabilities: *image-text-to-text
+    cmd: |
+      ${llama-native} ${gemma4-args} -np 2
+      -hf unsloth/gemma-4-26B-A4B-it-GGUF:Q4_K_XL
+
+  # TheDrummer's Artemis: gemma4 derived
+  TheDrummer/artemis-31b:
+    aliases:
+      - artemis
+    capabilities: *image-text-to-text
+    cmd: |
+      ${llama-native} ${drummer-gemma4-args} -np 1
+      -hf bartowski/TheDrummer_Artemis-31B-v1.2-GGUF:Q4_K_L
+
+  # TheDrummer's Orion: gemma4 derived
+  TheDrummer/orion-26b-a4b:
+    aliases:
+      - orion
+    capabilities: *image-text-to-text
+    cmd: |
+      ${llama-native} ${drummer-gemma4-args} -np 2
+      -hf bartowski/TheDrummer_Orion-26B-A4B-v1.1-GGUF:Q4_K_L
+
+  # small LFMs
+  small/LiquidAI/lfm2.5-8b-a1b:
+    aliases:
+      - small/lfm2.5-8b-a1b
+      - lfm2.5-8b-a1b
+      - lfm2.5
+    capabilities: &text-to-text_128K
+      in:
+        - text
+      out:
+        - text
+      tools: true
+      context: 128000
+    cmd: |
+      ${llama-native}
+      --temp 0.2 --top-k 80 --repeat-penalty 1.05 --ctx-size 128000
+      -hf unsloth/LFM2.5-8B-A1B-GGUF:Q4_K_XL
+
+  LiquidAI/lfm2.5-24b-a2b:
+    aliases:
+      - lfm2.5-24b-a2b
+    capabilities: &text-to-text_24B
+      in: [text]
+      out: [text]
+      tools: true
+      context: 131072
+    cmd: |
+      ${llama-native}
+      --temp 0.1 --top-k 50 --repeat-penalty 1.05 --ctx-size 131072
+      -hf unsloth/LFM2.5-24B-A2B-GGUF:Q4_K_XL
+
+  small/LiquidAI/lfm3-vl-2b:
+    aliases:
+      - lfm3-vl-2b
+    description: Favorite child. Does not auto-unload.
+    ttl: 0
+    capabilities:
+      in: [text, image]
+      out: [text]
+      context: 128000
+      tools: true
+    cmd: |
+      ${llama-native}
+      --temp 0.1 --top-k 50 --repeat-penalty 1.1 --ctx-size 128000
+      -hf LiquidAI/LFM3-VL-2B-GGUF:Q8_0
+
+  # LFM decision models:
+  decision/LiquidAI/d1-3b:
+    unlisted: true
+    aliases:
+      - d1-3b
+    capabilities:
+      in: [text, image]
+      out: [text]
+      context: 32768
+    cmd: |
+      ${llama-native}
+      --temp 0.2 --top-k 50 --repeat-penalty 1.0 --ctx-size 32768 --ubatch-size 4096
+      -hf LiquidAI/d1-3B-GGUF:Q8_0
+
+  decision/LiquidAI/d1-2b:
+    aliases:
+      - d1-2b
+    capabilities:
+      in: [text, image]
+      out: [text]
+      context: 128000
+    cmd: |
+      ${llama-nocache}
+      --temp 0.2 --top-k 50 --repeat-penalty 1.0 --ctx-size 128000 --ubatch-size 4096
+      -hf LiquidAI/d1-2B-GGUF:Q8_0
+
+  # small Gemma
+  small/gemma-4-e4b:
+    aliases:
+      - gemma-4-e4b
+    capabilities: &audio-image-text-to-audio-image-text_128K
+      in: [text, image, audio]
+      out: [text, image, audio]
+      context: 131072
+    cmd: |
+      ${llama-native} ${gemma4-args}
+      -hf unsloth/gemma-4-E4b-it-GGUF:Q4_K_XL
+  
+  # embedding models
+  embedding/embeddinggemma:
+    aliases:
+      - embeddinggemma-300b
+    unlisted: true
+    cmd: |
+      ${llama-native}
+      --embedding
+      -hf unsloth/embeddinggemma-300m-GGUF:Q8_0
+
+  embedding/embeddinggemma-2:
+    aliases:
+      - embeddinggemma-2
+    cmd: |
+      ${llama-native}
+      --embedding
+      -hf unsloth/embeddinggemma-2-GGUF:Q8_0
+
+routing:
+  router:
+    use: group
+    settings:
+      groups:
+        big:
+          swap: true
+          exclusive: false
+          members:
+            - qwen3.8-27b
+            - qwen3.8-27b-abliterated
+            - qwen3.6-35b-a3b
+            - gemma-4-31b
+            - gemma-4-26b-a4b
+            - TheDrummer/artemis-31b
+            - TheDrummer/orion-26b-a4b
+            - ornith-1.0-35b
+            - ornith-1.5-35b-a3b
+            - LiquidAI/lfm2.5-24b-a2b
+            - thinkingmachines/Inkling-2-Mini
+            - XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B
+            - tencent/Hy-MT3-7B
+
+        small:
+          swap: true
+          exclusive: false
+          members:
+            - small/gemma-4-e4b
+            - small/LiquidAI/lfm2.5-8b-a1b
+            - small/tencent/Hy-MT3-1.8B
+
+        decision:
+          swap: true
+          exclusive: false
+          members:
+            - decision/LiquidAI/d1-3b
+            - decision/LiquidAI/d1-2b
+
+        persistent:
+          swap: false
+          exclusive: false
+          members:
+            - small/LiquidAI/lfm3-vl-2b
+
+        embedding:
+          swap: false
+          exclusive: false
+          members:
+            - embedding/embeddinggemma
+            - embedding/embeddinggemma-2
+
+selectors:
+  "@small":
+    description: "Best currently-loaded moderately-competent small model"
+    strategy: warm
+    targets:
+      - small/LiquidAI/lfm3-vl-2b
+      - small/LiquidAI/lfm2.5-8b-a1b
+      - small/gemma-4-e4b
+
+  "@large":
+    description: "Best currently-loaded large general-use model"
+    strategy: warm
+    targets:
+      - thinkingmachines/Inkling-2-Mini
+      - qwen3.6-35b-a3b
+      - gemma-4-26b-a4b
+      - ornith-1.5-35b-a3b
+      - LiquidAI/lfm2.5-24b-a2b
+      - qwen3.8-27b
+      - qwen3.8-27b-abliterated
+      - gemma-4-31b
+      - TheDrummer/orion-26b-a4b
+      - TheDrummer/artemis-31b
+      - XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B
+
+  "@decision":
+    description: "Best currently-loaded decision model"
+    strategy: warm
+    targets:
+      - decision/LiquidAI/d1-2b
+      - decision/LiquidAI/d1-3b
+
+hooks:
+  on_startup:
+    preload:
+      - small/LiquidAI/lfm3-vl-2b
