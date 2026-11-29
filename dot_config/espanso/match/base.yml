@@ -16,5 +16,12 @@ matches:
         type: date
         params:
           format: "%Y-%m-%d"
+  - trigger: ":now"
+    replace: "{{date}}"
+    vars:
+      - name: date
+        type: date
+        params:
+          format: "%Y-%m-%d (%A, W%V) %H:%M"
   - trigger: ":l/"
     replace: "https://link.sapphicco.de/"
